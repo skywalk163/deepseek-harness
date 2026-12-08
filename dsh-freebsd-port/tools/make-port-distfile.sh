@@ -63,6 +63,9 @@ WORK="${DSH_WORK:-/home/workbuddy/dsh-port-dist}"
 STAGE="${WORK}/${DISTNAME}"
 SMOKE_PORT="${DSH_SMOKE_PORT:-3999}"
 MIN_FREE_MB="${DSH_MIN_FREE_MB:-1500}"
+# Readiness budget for the smoke boot. alpha.4 resolves ~470 packages and needs
+# ~190-230s on 0.88, so callers on slower boxes can raise it without editing this file.
+SMOKE_WAIT="${DSH_SMOKE_WAIT:-90}"
 
 log() { echo "== $*"; }
 die() { echo "FATAL: $*" >&2; exit 1; }
@@ -248,7 +251,7 @@ else
 
   TOKEN=""
   i=0
-  while [ "${i}" -lt 90 ]; do
+  while [ "${i}" -lt "${SMOKE_WAIT}" ]; do
     if ! kill -0 "${SMOKE_PID}" 2>/dev/null; then
       echo "FATAL: the deployed harness exited during boot; see ${WORK}/smoke.log" >&2
       tail -30 "${WORK}/smoke.log" >&2
@@ -260,7 +263,7 @@ else
     i=$((i + 1))
   done
   if [ -z "${TOKEN}" ]; then
-    echo "FATAL: no token line within 90s; see ${WORK}/smoke.log" >&2
+    echo "FATAL: no token line within ${SMOKE_WAIT}s; see ${WORK}/smoke.log" >&2
     tail -40 "${WORK}/smoke.log" >&2
     exit 1
   fi
