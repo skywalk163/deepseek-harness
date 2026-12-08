@@ -57,3 +57,6 @@ native/system/test/bin/
 # dsh_web_chdir points at the checkout; see freebsd/dsh_web.rcd)
 dsh_web.log
 dsh_web.pid
+# Node heap snapshots and fatal-error reports that the source launchers write to the repository root.
+/Heap.*.heapsnapshot
+/report.*.json

@@ -1,11 +1,13 @@
 /**
- * Browser-safe failure vocabulary of the configuration surfaces this package
- * serves. The redacted views themselves live with their seam in
+ * Browser-safe failure vocabulary and model catalog values of the configuration
+ * surfaces this package serves. The redacted views live with their seam in
  * `@deepseek-ai/dsh-settings/types`, whose Cordis event declarations already
  * register that file for the Client compilation face.
  *
  * @module @deepseek-ai/dsh-api-settings-controller/types
  */
+
+import type { LlmModelBadge } from '@deepseek-ai/dsh-llm/types'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
@@ -25,6 +27,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
      * never the value.
      */
     'credential/rejected': { readonly ref: string }
+    /** Default-model initialization cannot inspect configured provider API keys. */
+    'models/provider-credentials-unavailable': Record<string, never>
+    /** The account provider lists no model to save as the default. */
+    'models/provider-models-unavailable': { readonly provider: string }
   }
 }
 
@@ -37,7 +43,55 @@ export type SettingsDocumentOpenValue =
   | { readonly opened: true }
   | { readonly opened: false; readonly path: string }
 
-/** Result of opening or revealing one locally authored Agent preset directory. */
-export type AgentPresetDirectoryOpenValue =
-  | { readonly opened: true }
-  | { readonly opened: false; readonly path: string }
+/** One adapter-owned reasoning effort for an exact model route. */
+export interface ModelReasoningEffort {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+}
+
+/** Selectable reasoning metadata for one exact model route. */
+export interface ModelReasoning {
+  readonly efforts: readonly ModelReasoningEffort[]
+  readonly defaultEffort?: string
+}
+
+/** One model displayed inside its provider group. */
+export interface ModelCatalogModel {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+  readonly reasoning?: ModelReasoning
+  /** Provider-authored label shown beside the name; display data only. */
+  readonly badge?: LlmModelBadge
+}
+
+/** One provider and its successfully loaded model catalog. */
+export interface ModelProviderGroup {
+  readonly id: string
+  readonly name: string
+  readonly models: readonly ModelCatalogModel[]
+}
+
+/** One provider whose model catalog lookup failed. */
+export interface ModelCatalogFailure {
+  readonly id: string
+  readonly name: string
+  readonly message: string
+}
+
+/** Exact model route saved as the deployment default. */
+export interface ModelCatalogSelection {
+  readonly provider: string
+  readonly model: string
+  readonly reasoningEffort?: string
+}
+
+/** Host-generation model catalog and the default used by unconfigured Sessions. */
+export interface ModelCatalog {
+  readonly default: ModelCatalogSelection
+  /** Provider routes with at least one currently available catalog model. */
+  readonly routableProviders: readonly string[]
+  readonly groups: readonly ModelProviderGroup[]
+  readonly failures: readonly ModelCatalogFailure[]
+}
