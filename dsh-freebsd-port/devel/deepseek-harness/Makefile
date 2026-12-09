@@ -8,8 +8,11 @@
 PORTNAME=	deepseek-harness
 DISTVERSION=	0.2.3a4
 CATEGORIES=	devel
-MASTER_SITES=	https://github.com/skywalk163/deepseek-harness/releases/download/freebsd-${DISTVERSION}/ \
-		https://gitcode.com/skywalk163/deepseek-harness/releases/download/freebsd-${DISTVERSION}/
+# Single mirror on purpose: GitHub is the only host that can serve this distfile.
+# A GitCode fallback was dropped because GitCode releases cannot carry binary
+# assets (its API exposes no attach/upload route and the release page offers
+# only the auto-generated source archives plus links), so that URL always 404'd.
+MASTER_SITES=	https://github.com/skywalk163/deepseek-harness/releases/download/freebsd-${DISTVERSION}/
 DISTNAME=	${PORTNAME}-${DISTVERSION}-freebsd-amd64
 
 MAINTAINER=	skywalk <TODO-set-your-address-before-submitting>
