@@ -277,7 +277,10 @@ verify_one() {  # verify_one <名字> <url> <ssh-cmd|"">
   name="$1"; url="$2"; sshcmd="$3"
   [ -n "$url" ] || return 0
   refs="refs/heads/master"
-  [ "$PUSH_TAG" = "1" ] && [ -n "$BASE_TAG" ] && refs="$refs refs/tags/$BASE_TAG"
+  # annotated tag：refs/tags/X 是 tag 对象 sha，refs/tags/X^{} 才是它指向的 commit。
+  # 两行都取，比对统一走 peeled，否则每次发版都会误报 MISMATCH。
+  [ "$PUSH_TAG" = "1" ] && [ -n "$BASE_TAG" ] && \
+    refs="$refs refs/tags/$BASE_TAG refs/tags/$BASE_TAG^{}"
   # shellcheck disable=SC2086
   out=$(GIT_SSH_COMMAND="$sshcmd" git ls-remote "$url" $refs 2>&1) || {
     say "  $name: ls-remote 失败"; redact <<EOF | tail -3 | sed 's/^/    /'
@@ -286,6 +289,9 @@ EOF
     FAILED=1; return 1; }
   rmaster=$(printf '%s\n' "$out" | awk '$2=="refs/heads/master"{print $1}')
   rtag=$(printf '%s\n' "$out" | awk -v t="refs/tags/$BASE_TAG" '$2==t{print $1}')
+  rtag_peel=$(printf '%s\n' "$out" | awk -v t="refs/tags/$BASE_TAG^{}" '$2==t{print $1}')
+  # 轻量 tag 没有 ^{} 行，peeled 就退回它自己
+  [ -n "$rtag_peel" ] || rtag_peel="$rtag"
   ok=1
   if [ "$rmaster" != "$LOCAL_MASTER" ]; then
     say "  $name master: MISMATCH  远端=${rmaster:-<none>}"; ok=0
@@ -293,10 +299,14 @@ EOF
     say "  $name master: OK $rmaster"
   fi
   if [ "$PUSH_TAG" = "1" ] && [ -n "$BASE_TAG" ]; then
-    if [ "$rtag" != "$LOCAL_TAG" ]; then
-      say "  $name tag:    MISMATCH  远端=${rtag:-<none>}"; ok=0
+    if [ "$rtag_peel" != "$LOCAL_TAG" ]; then
+      say "  $name tag:    MISMATCH  远端=${rtag_peel:-<none>} (obj=${rtag:-<none>})"; ok=0
     else
-      say "  $name tag:    OK $rtag"
+      if [ "$rtag" = "$rtag_peel" ]; then
+        say "  $name tag:    OK $rtag_peel (lightweight)"
+      else
+        say "  $name tag:    OK $rtag_peel (obj=$rtag)"
+      fi
     fi
   fi
   [ "$ok" = "1" ] || FAILED=1
