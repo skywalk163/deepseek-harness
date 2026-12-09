@@ -6,7 +6,7 @@
 #
 
 PORTNAME=	deepseek-harness
-DISTVERSION=	0.2.1a4
+DISTVERSION=	0.2.3a4
 CATEGORIES=	devel
 MASTER_SITES=	https://github.com/skywalk163/deepseek-harness/releases/download/freebsd-${DISTVERSION}/ \
 		https://gitcode.com/skywalk163/deepseek-harness/releases/download/freebsd-${DISTVERSION}/
