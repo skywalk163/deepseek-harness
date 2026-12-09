@@ -543,3 +543,11 @@ The service installer `freebsd/install-service.sh` (§11.1) was exercised end-to
 | from-scratch install | installed `/usr/local/etc/rc.d/dsh_web` as `root:wheel 0555`, derived `dsh_web_user=skywalk` / `dsh_web_env=HOME=/home/skywalk` from the checkout, passed preflight, started the service and printed `OK: dsh_web is listening on 127.0.0.1:3080` plus the live auth URL — 8 s wall clock on a warm host |
 
 One bug surfaced and was fixed during that run: piping the `service` invocation into `sed` for indentation made the installer **block forever** — the daemonized harness child keeps the inherited stdout open, so the pipe never reaches EOF and the install looks hung although the service came up fine. The script now captures the command's output to a temporary file and replays it. (Same family as the ⚠️ note in §8.2.)
+
+Verified again on 2026-12-08 (0.88, FreeBSD 15.1 amd64, full 470-package runtime tree) on **0.2.3-alpha.4** (merge `461cf6f759`, upstream `dsh-v0.2.3-alpha.3` folded in):
+
+- **Version / runtime**: `package.json` = `0.2.3-alpha.4`; `engines.node` = `^24.22.3 || >=26.13.1`; `v24.22.3` shows neither `Unsupported engine` nor `Undefined symbol "uv_tcp_keepalive_ex"`.
+- **Persistence is not SQLite by default**: sessions land in `~/.dsh/sessions/<workspace-slug>/session-<uuid>/session.v4.jsonl.zstd` (JSONL + zstd, next to an empty `session.lock`). `session-persistence-sqlite` retired back in 0.2.1-alpha.1, so **the absence of `*.sqlite` is expected** — do not debug by looking for it.
+- **koffi / native bits**: `koffi` 3.1.1 works from its prebuilt binary (`node -e "require('koffi')"` passes); `node_modules/@deepseek-ai/node-addon-system-freebsd-x64` ships with the install. A node major bump still requires `pnpm install` + `build:native-system`.
+- **`dsh-jail-run` needs no rebuild**: `freebsd/dsh-jail-run.c` is unchanged this round; the port reinstalls it as `4755 root:wheel`, jail sandbox tests are `PASS=10 FAIL=0`, and the live log has zero `SANDBOX_UNAVAILABLE` / `EPERM`.
+- **Port side**: `devel/deepseek-harness` `DISTVERSION` = `0.2.3a4`, distfile `deepseek-harness-0.2.3a4-freebsd-amd64.tar.gz` (124,615,040 B, sha256 `cb164e74…`); after install `pkg info deepseek-harness` = `0.2.3.a4` and `dsh --version` = `0.2.3-alpha.4`.

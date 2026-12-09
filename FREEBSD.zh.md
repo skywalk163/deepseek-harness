@@ -542,3 +542,11 @@ git -c core.hooksPath=/tmp/nohooks push <remote> <branch>
 | 从零安装 | 把 `/usr/local/etc/rc.d/dsh_web` 装成 `root:wheel 0555`，从 checkout 推导出 `dsh_web_user=skywalk` / `dsh_web_env=HOME=/home/skywalk`，体检通过，启动服务并打出 `OK: dsh_web is listening on 127.0.0.1:3080` 与实时授权 URL —— 热机 8 秒完成 |
 
 这一轮暴露并修掉了一个 bug：把 `service` 命令**管道**进 `sed` 做缩进会让安装脚本**永久阻塞**——harness 被 daemon 化之后仍握着继承来的 stdout，管道永远等不到 EOF，于是「服务明明起来了，安装却像卡死」。脚本已改为把命令输出写进临时文件再回放。（与 8.2 节的 ⚠️ 提示同源。）
+
+2026-12-08 在 0.88（FreeBSD 15.1 amd64，470 包的完整运行树）上验证了 **0.2.3-alpha.4**（合并提交 `461cf6f759`，上游 `dsh-v0.2.3-alpha.3` 一并收入）：
+
+- **版本与运行时**：`package.json` = `0.2.3-alpha.4`；`engines.node` = `^24.22.3 || >=26.13.1`，实测 `v24.22.3`，`pnpm install` 无 `Unsupported engine`，运行期无 `Undefined symbol "uv_tcp_keepalive_ex"`。
+- **持久化默认不是 SQLite**：会话落盘在 `~/.dsh/sessions/<workspace-slug>/session-<uuid>/session.v4.jsonl.zstd`（JSONL + zstd，旁边一个空的 `session.lock`）。`session-persistence-sqlite` 早在 0.2.1-alpha.1 就从上游退休，**找不到 `*.sqlite` 属正常**，别按 sqlite 路径排错。
+- **koffi / 原生件**：`koffi` 3.1.1 用 prebuilt 即可（`node -e "require('koffi')"` 通过），`node_modules/@deepseek-ai/node-addon-system-freebsd-x64` 随包安装；换 node 大版本时仍要重跑 `pnpm install` + `build:native-system`。
+- **`dsh-jail-run` 不用重编**：`freebsd/dsh-jail-run.c` 本轮未改，port 安装时重装为 `4755 root:wheel`；jail 沙箱 `PASS=10 FAIL=0`，上线后日志里 `SANDBOX_UNAVAILABLE` 与 `EPERM` 均为 0。
+- **port 侧**：`devel/deepseek-harness` 的 `DISTVERSION` = `0.2.3a4`，distfile `deepseek-harness-0.2.3a4-freebsd-amd64.tar.gz`（124,615,040 B，sha256 `cb164e74…`），装完 `pkg info deepseek-harness` = `0.2.3.a4`、`dsh --version` = `0.2.3-alpha.4`。

@@ -32,7 +32,7 @@ dsh-freebsd-port/
 ├── tools/
 │   └── make-port-distfile.sh        在 1.5 上产 distfile（deploy+冒烟+tar+碎片）
 └── devel/deepseek-harness/          port 本体（ports 树格式）
-    ├── Makefile                     DISTVERSION 0.2.1a4，GitHub/gitcode 双源
+    ├── Makefile                     DISTVERSION 0.2.3a4，GitHub 单源（GitCode 发行版不支持二进制附件）
     ├── distinfo                     ← distfile 跑完后回填
     ├── pkg-descr
     ├── pkg-message.in               安装后说明（loopback 围栏/服务/jail）
