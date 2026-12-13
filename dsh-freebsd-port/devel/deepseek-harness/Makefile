@@ -6,7 +6,7 @@
 #
 
 PORTNAME=	deepseek-harness
-DISTVERSION=	0.2.3a4
+DISTVERSION=	0.3.0rc1
 CATEGORIES=	devel
 # Single mirror on purpose: GitHub is the only host that can serve this distfile.
 # A GitCode fallback was dropped because GitCode releases cannot carry binary
@@ -52,5 +52,6 @@ do-install:
 	${INSTALL_SCRIPT} ${WRKDIR}/dsh ${STAGEDIR}${PREFIX}/bin/dsh
 	${INSTALL_PROGRAM} ${WRKDIR}/dsh-jail-run ${STAGEDIR}${PREFIX}/libexec/dsh-jail-run
 	${CHMOD} 4755 ${STAGEDIR}${PREFIX}/libexec/dsh-jail-run
+	${RM} -rf ${STAGEDIR}${PREFIX}/libexec/deepseek-harness/node_modules/@deepseek-ai/node-addon-system-workspace/.release
 
 .include <bsd.port.mk>
