@@ -44,7 +44,7 @@ export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access'
 export type ConfinedSandboxMode = Exclude<SandboxMode, 'danger-full-access'>
 
 /** Every built-in confinement runner identity a provider can select. */
-export const SANDBOX_RUNNERS = ['bwrap', 'landlock', 'seatbelt', 'windows-acl', 'freebsd-jail'] as const
+export const SANDBOX_RUNNERS = ['bwrap', 'landlock', 'seatbelt', 'windows-acl'] as const
 
 /** Confinement runner a provider selects. */
 export type SandboxRunner = typeof SANDBOX_RUNNERS[number]

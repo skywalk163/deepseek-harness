@@ -160,7 +160,7 @@ export interface SandboxInternals {
 }
 
 /** The chain's verdict: which runner confines, and how completely it enforces. */
-type SelectedRunner = { runner: SandboxRunner; enforcement: SandboxEnforcement }
+type SelectedRunner = { runner: SandboxRunner | 'freebsd-jail'; enforcement: SandboxEnforcement }
 
 /** One live session/workspace pair's private temp directory and capability. */
 interface AclTempCapability {
@@ -396,13 +396,17 @@ export class LocalSandboxProvider extends SandboxProvider {
     return Promise.resolve().then(() => {
       signal?.throwIfAborted()
       if (this.runnerCommand !== undefined) return undefined
-      if (this.selectedRunner === 'unavailable') return undefined
-      if (this.selectedRunner !== undefined) {
-        return { runner: this.selectedRunner.runner, enforcement: this.selectedRunner.enforcement }
+      const selected = this.selectedRunner
+      if (selected !== undefined && selected !== 'unavailable') {
+        // `freebsd-jail` is fork-local and not part of the upstream SandboxRunner
+        // union carried on the wire; it reports no built-in runner identity.
+        if (selected.runner === 'freebsd-jail') return undefined
+        return { runner: selected.runner, enforcement: selected.enforcement }
       }
       const chain = this.internals.chain ?? PLATFORM_CHAINS[this.internals.platform ?? process.platform] ?? []
       if (chain.length !== 1) return undefined
-      const runner = chain[0] as SandboxRunner
+      const runner = chain[0]
+      if (runner === undefined || runner === 'freebsd-jail') return undefined
       return { runner, enforcement: STATIC_ENFORCEMENT[runner] }
     })
   }
