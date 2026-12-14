@@ -6,7 +6,7 @@
 #
 
 PORTNAME=	deepseek-harness
-DISTVERSION=	0.3.0rc1
+DISTVERSION=	0.3.0rc2
 CATEGORIES=	devel
 # Single mirror on purpose: GitHub is the only host that can serve this distfile.
 # A GitCode fallback was dropped because GitCode releases cannot carry binary
