@@ -551,3 +551,11 @@ Verified again on 2026-12-13 (0.88, FreeBSD 15.1 amd64, full runtime tree) on **
 - **koffi / native bits**: `koffi` 3.1.1 works from its prebuilt binary (`node -e "require('koffi')"` passes); `node_modules/@deepseek-ai/node-addon-system-freebsd-x64` ships with the install. A node major bump still requires `pnpm install` + `build:native-system`.
 - **`dsh-jail-run` needs no rebuild**: `freebsd/dsh-jail-run.c` is unchanged this round; the port reinstalls it as `4755 root:wheel`, jail sandbox tests are `PASS=10 FAIL=0`, and the live log has zero `SANDBOX_UNAVAILABLE` / `EPERM`.
 - **Port side**: `devel/deepseek-harness` `DISTVERSION` = `0.3.0rc1`, distfile `deepseek-harness-0.3.0rc1-freebsd-amd64.tar.gz` (129,090,082 B, sha256 `19178325…`); after install `pkg info deepseek-harness` = `0.3.0.r1` (ports normalises `rc` to `.r1`) and `dsh --version` = `0.3.0-rc.1`.
+
+Verified on 2026-12-15 on 0.88 (FreeBSD 15.1 amd64, full runtime tree) on **0.3.0-rc.2** (merge `5b4e47bfb8`, upstream `dsh-v0.3.0-rc.2` folded in; this round merged clean):
+
+- **Version / runtime**: `package.json` = `0.3.0-rc.2`; the `engines.node` and pnpm floors are unchanged, `pnpm install` reports no `Unsupported engine`, and the runtime shows no new native symbol errors.
+- **Computer use moved**: `packages/experimental/{app-cast,cua-animations,cua-macos,cua-windows}` now live under `packages/computer-use/`, and `packages/shared-texture/` was split out; the web-app `cua.patch.yml` gates the two native providers with `disabled: process.platform !== 'darwin' / 'win32'`, so FreeBSD disables them automatically and neither build nor boot is affected.
+- **Build**: all twelve `freebsd/sync-build-verify.sh` steps exit 0 (native tests **57 pass / 0 fail**, `verify-sandbox` **PASS=10 FAIL=0**, translation pairing clean, vitest **12 files / 340 tests**).
+- **Port side**: `DISTVERSION` = `0.3.0rc2`, distfile `deepseek-harness-0.3.0rc2-freebsd-amd64.tar.gz` (129,024,377 B, sha256 `a0f2ee78…`), `check-plist` clean; after install `pkg info` = `0.3.0.r2` and `dsh --version` = `0.3.0-rc.2`, with `dsh-jail-run` still `4755 root:wheel`.
+- **Runtime**: `dsh_web` returns **401** without a token, **303 → 200** with one, and **200** on cookie reuse; the log has zero `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER`, and `--profile headless` replies `OK`.

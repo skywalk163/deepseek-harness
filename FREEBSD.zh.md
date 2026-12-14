@@ -550,3 +550,11 @@ git -c core.hooksPath=/tmp/nohooks push <remote> <branch>
 - **koffi / 原生件**：`koffi` 3.1.1 用 prebuilt 即可（`node -e "require('koffi')"` 通过），`node_modules/@deepseek-ai/node-addon-system-freebsd-x64` 随包安装；换 node 大版本时仍要重跑 `pnpm install` + `build:native-system`。
 - **`dsh-jail-run` 不用重编**：`freebsd/dsh-jail-run.c` 本轮未改，port 安装时重装为 `4755 root:wheel`；jail 沙箱 `PASS=10 FAIL=0`，上线后日志里 `SANDBOX_UNAVAILABLE` 与 `EPERM` 均为 0。
 - **port 侧**：`devel/deepseek-harness` 的 `DISTVERSION` = `0.3.0rc1`，distfile `deepseek-harness-0.3.0rc1-freebsd-amd64.tar.gz`（129,090,082 B，sha256 `19178325…`），装完 `pkg info deepseek-harness` = `0.3.0.r1`（ports 把 `rc` 归一成 `.r1`）、`dsh --version` = `0.3.0-rc.1`。
+
+2026-12-15 在 0.88（FreeBSD 15.1 amd64，完整运行树）上验证了 **0.3.0-rc.2**（合并提交 `5b4e47bfb8`，上游 `dsh-v0.3.0-rc.2` 一并收入，本轮无冲突）：
+
+- **版本与运行时**：`package.json` = `0.3.0-rc.2`；`engines.node` 与 pnpm 门槛未变，`pnpm install` 无 `Unsupported engine`，运行期无新的原生符号错误。
+- **Computer use 挪家**：`packages/experimental/{app-cast,cua-animations,cua-macos,cua-windows}` 迁到 `packages/computer-use/`，并拆出 `packages/shared-texture/`；web-app 的 `cua.patch.yml` 用 `disabled: process.platform !== 'darwin' / 'win32'` 兜住平台，FreeBSD 上两个原生 provider 自动停用，构建与启动均不受影响。
+- **构建**：`freebsd/sync-build-verify.sh` 十二步 `EXIT` 全 0（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation 全一致、vitest **12 files / 340 tests**）。
+- **port 侧**：`DISTVERSION` = `0.3.0rc2`，distfile `deepseek-harness-0.3.0rc2-freebsd-amd64.tar.gz`（129,024,377 B，sha256 `a0f2ee78…`），`check-plist` 无问题，装完 `pkg info` = `0.3.0.r2`、`dsh --version` = `0.3.0-rc.2`，`dsh-jail-run` 仍为 `4755 root:wheel`。
+- **运行态**：`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0，`--profile headless` 回 `OK`。
