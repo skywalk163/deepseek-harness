@@ -558,3 +558,11 @@ git -c core.hooksPath=/tmp/nohooks push <remote> <branch>
 - **构建**：`freebsd/sync-build-verify.sh` 十二步 `EXIT` 全 0（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation 全一致、vitest **12 files / 340 tests**）。
 - **port 侧**：`DISTVERSION` = `0.3.0rc2`，distfile `deepseek-harness-0.3.0rc2-freebsd-amd64.tar.gz`（129,024,377 B，sha256 `a0f2ee78…`），`check-plist` 无问题，装完 `pkg info` = `0.3.0.r2`、`dsh --version` = `0.3.0-rc.2`，`dsh-jail-run` 仍为 `4755 root:wheel`。
 - **运行态**：`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0，`--profile headless` 回 `OK`。
+
+2026-12-17 在 0.88（FreeBSD 15.1 amd64，完整运行树）上验证了 **0.3.0-rc.3**（合并提交 `1a8b2136b4`，上游 `dsh-v0.3.0-rc.3` 一并收入，本轮无冲突）：
+
+- **版本与运行时**：`package.json` = `0.3.0-rc.3`；`engines.node` 与 pnpm 门槛未变，`pnpm install` 无 `Unsupported engine`，运行期无新的原生符号错误。
+- **上游增量**：98 commit / 713 files changed（+6,445 / −1,665），集中在 computer-use/app-cast 与 CUA 修复及 vendor 小升级，本轮无需改动 FreeBSD fork。
+- **构建**：`freebsd/sync-build-verify.sh` 十二步 `EXIT` 全 0（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation **1220 pairs** 全一致、vitest **12 files / 340 tests**）——先删掉上一轮遗留的未跟踪 `dsh-freebsd-port/devel/deepseek-harness/work/`，否则 translation-pairing 会误报。
+- **port 侧**：`DISTVERSION` = `0.3.0rc3`，distfile `deepseek-harness-0.3.0rc3-freebsd-amd64.tar.gz`（129,200,951 B，sha256 `065fa66a…`），`check-plist` 无问题，装完 `pkg info` = `0.3.0.r3`、`dsh --version` = `0.3.0-rc.3`，`dsh-jail-run` 仍为 `4755 root:wheel`。
+- **运行态**：`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0，`--profile headless` 回 `OK`。

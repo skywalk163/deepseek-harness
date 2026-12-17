@@ -559,3 +559,11 @@ Verified on 2026-12-15 on 0.88 (FreeBSD 15.1 amd64, full runtime tree) on **0.3.
 - **Build**: all twelve `freebsd/sync-build-verify.sh` steps exit 0 (native tests **57 pass / 0 fail**, `verify-sandbox` **PASS=10 FAIL=0**, translation pairing clean, vitest **12 files / 340 tests**).
 - **Port side**: `DISTVERSION` = `0.3.0rc2`, distfile `deepseek-harness-0.3.0rc2-freebsd-amd64.tar.gz` (129,024,377 B, sha256 `a0f2ee78…`), `check-plist` clean; after install `pkg info` = `0.3.0.r2` and `dsh --version` = `0.3.0-rc.2`, with `dsh-jail-run` still `4755 root:wheel`.
 - **Runtime**: `dsh_web` returns **401** without a token, **303 → 200** with one, and **200** on cookie reuse; the log has zero `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER`, and `--profile headless` replies `OK`.
+
+Verified on 2026-12-17 on 0.88 (FreeBSD 15.1 amd64, full runtime tree) on **0.3.0-rc.3** (merge `1a8b2136b4`, upstream `dsh-v0.3.0-rc.3` folded in; this round merged clean):
+
+- **Version / runtime**: `package.json` = `0.3.0-rc.3`; the `engines.node` and pnpm floors are unchanged, `pnpm install` reports no `Unsupported engine`, and the runtime shows no new native symbol errors.
+- **Upstream delta**: 98 commits / 713 files changed (+6,445 / −1,665), concentrated in computer-use/app-cast and CUA fixes plus vendor bumps; no FreeBSD fork changes were needed.
+- **Build**: all twelve `freebsd/sync-build-verify.sh` steps exit 0 (native tests **57 pass / 0 fail**, `verify-sandbox` **PASS=10 FAIL=0**, translation pairing **1220 pairs** clean, vitest **12 files / 340 tests**) — after removing the stale untracked `dsh-freebsd-port/devel/deepseek-harness/work/` from the previous round that falsely failed pairing.
+- **Port side**: `DISTVERSION` = `0.3.0rc3`, distfile `deepseek-harness-0.3.0rc3-freebsd-amd64.tar.gz` (129,200,951 B, sha256 `065fa66a…`), `check-plist` clean; after install `pkg info` = `0.3.0.r3` and `dsh --version` = `0.3.0-rc.3`, with `dsh-jail-run` still `4755 root:wheel`.
+- **Runtime**: `dsh_web` returns **401** without a token, **303 → 200** with one, and **200** on cookie reuse; the log has zero `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER`, and `--profile headless` replies `OK`.
