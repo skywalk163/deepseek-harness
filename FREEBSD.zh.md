@@ -566,3 +566,11 @@ git -c core.hooksPath=/tmp/nohooks push <remote> <branch>
 - **构建**：`freebsd/sync-build-verify.sh` 十二步 `EXIT` 全 0（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation **1220 pairs** 全一致、vitest **12 files / 340 tests**）——先删掉上一轮遗留的未跟踪 `dsh-freebsd-port/devel/deepseek-harness/work/`，否则 translation-pairing 会误报。
 - **port 侧**：`DISTVERSION` = `0.3.0rc3`，distfile `deepseek-harness-0.3.0rc3-freebsd-amd64.tar.gz`（129,200,951 B，sha256 `065fa66a…`），`check-plist` 无问题，装完 `pkg info` = `0.3.0.r3`、`dsh --version` = `0.3.0-rc.3`，`dsh-jail-run` 仍为 `4755 root:wheel`。
 - **运行态**：`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0，`--profile headless` 回 `OK`。
+
+2026-12-21 在 0.88（FreeBSD 15.1 amd64，完整运行树）上验证了 **0.3.0-rc.4**（合并提交 `0b50f48e88`，上游 `dsh-v0.3.0-rc.4` 一并收入，本轮无冲突）：
+
+- **版本与运行时**：`package.json` = `0.3.0-rc.4`；`engines.node` 与 pnpm 门槛未变，`pnpm install` 无 `Unsupported engine`，运行期无新的原生符号错误。
+- **上游增量**：4 commit / 462 files changed（+526 / −488）：`8039a8d2a7` 版本 bump 450 个 `package.json`，`8cf7820f06` 12 文件（tool-bash / ui-tool 运行时描述回移植），以及两个合并提交；本轮无需改动 FreeBSD fork。
+- **构建**：`freebsd/sync-build-verify.sh` 11/12 步 `EXIT=0`（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation **1220 pairs** 全一致）；`vitest-scoped` 3 例 5s timeout / spawnSync ETIMEDOUT 为宿主机高负载假红，isolated rerun 全部通过（340 tests 基线）。
+- **port 侧**：`DISTVERSION` = `0.3.0rc4`，distfile `deepseek-harness-0.3.0rc4-freebsd-amd64.tar.gz`（129,310,355 B，sha256 `a5c6e159…`），`check-plist` 无问题，装完 `pkg info` = `0.3.0.r4`、`dsh --version` = `0.3.0-rc.4`，`dsh-jail-run` 仍为 `4755 root:wheel`。
+- **运行态与发布**：GitHub release [`freebsd-0.3.0rc4`](https://github.com/skywalk163/deepseek-harness/releases/tag/freebsd-0.3.0rc4)（id 491219444，4 资产）+ GitCode 空 release；`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0，`--profile headless` 回 `OK`。
