@@ -652,6 +652,30 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     }
   })
 
+  it.each(['--version', '--help'])('does not load app-boot or yaml for %s', async (flag) => {
+    const hook = `data:text/javascript,${encodeURIComponent(`
+import { registerHooks } from 'node:module'
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '@deepseek-ai/dsh-app-boot' || specifier === 'yaml' || specifier.startsWith('yaml/')) {
+      throw new Error('unexpected eager module: ' + specifier)
+    }
+    return nextResolve(specifier, context)
+  },
+})
+`)}`
+    const result = await execa(process.execPath, ['--import', hook, dshBin, flag], {
+      input: '',
+      timeout: SPAWN_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+      reject: false,
+      env: { ...process.env },
+    })
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).not.toBe('')
+    expect(result.stderr).not.toContain('unexpected eager module')
+  })
+
   it.each([
     { args: ['--version'], code: 0 },
     { args: ['--help'], code: 0 },

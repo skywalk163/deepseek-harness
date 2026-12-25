@@ -6,8 +6,8 @@
 
 /* v8 ignore file -- built-bin acceptance exercises this self-executing dispatch. */
 
-import { getDshRuntimeVersion, loadLayeredEnv, StartupError } from '@deepseek-ai/dsh-app-boot'
-import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { parseDshArgs } from './args.ts'
 import { reportStartupFailure } from './startup-diagnostics.ts'
 import type { RunProfileOptions } from './profile-boot.ts'
@@ -19,12 +19,31 @@ export type RunCliOptions = Pick<RunProfileOptions, 'packageManager'> & {
 }
 
 /**
+ * Read the CLI package version without loading the boot dependency graph.
+ * `--version` and launcher help must not pay for app-boot, YAML, or Cordis.
+ * @returns the version string from this package's manifest.
+ */
+function getCliVersion(): string {
+  // The executable's virtual filesystem intercepts string paths, not URL arguments.
+  const filename = fileURLToPath(new URL('../package.json', import.meta.url))
+  const manifest: unknown = JSON.parse(readFileSync(filename, 'utf8'))
+  if (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest)) {
+    throw new Error('dsh package.json must be an object')
+  }
+  const version = (manifest as Record<string, unknown>).version
+  if (typeof version !== 'string' || version.trim() === '') {
+    throw new Error(`Invalid dsh runtime version: ${JSON.stringify(version)}; expected a semantic version`)
+  }
+  return version
+}
+
+/**
  * Run the public dsh command-line interface.
  * @param options - Package runtime and Desktop profile access supplied by the installation.
  * @returns a promise that settles when the selected command mode finishes.
  */
 export async function runCli(options: RunCliOptions = {}): Promise<void> {
-  const version = getDshRuntimeVersion()
+  const version = getCliVersion()
   const { manageDesktopProfile, ...profileOptions } = options
   const invocation = parseDshArgs(process.argv.slice(2), version, manageDesktopProfile)
 
@@ -33,7 +52,10 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
       process.exitCode = invocation.exitCode
       return
     case 'profile': {
-      const { runProfile } = await import('./profile-boot.ts')
+      const [{ runProfile }, { loadLayeredEnv, StartupError }] = await Promise.all([
+        import('./profile-boot.ts'),
+        import('@deepseek-ai/dsh-app-boot'),
+      ])
       try {
         await runProfile({
           environment: loadLayeredEnv('dsh'),
@@ -45,6 +67,7 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
         })
       } catch (error) {
         if (!(error instanceof StartupError)) throw error
+        const { resolveDshHome } = await import('@deepseek-ai/dsh-home-paths')
         await reportStartupFailure(error, { home: resolveDshHome(), version, profile: invocation.profile })
         process.exit(1)
       }

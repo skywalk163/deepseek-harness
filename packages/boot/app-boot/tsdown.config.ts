@@ -15,7 +15,9 @@ export default defineConfig([
     dts: false,
     clean: false,
     deps: {
-      alwaysBundle: ['@deepseek-ai/cordis-plugin-include'],
+      // Bundle YAML too: its multi-file ESM graph otherwise costs dozens of
+      // metadata syscalls on every startup (T-1299).
+      alwaysBundle: ['@deepseek-ai/cordis-plugin-include', 'yaml', 'yaml/util'],
     },
   },
   {
