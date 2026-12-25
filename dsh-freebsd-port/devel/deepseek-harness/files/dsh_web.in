@@ -26,7 +26,7 @@
 # echoes the full URL. All harness state (config, sessions, tokens) lives
 # under DSH_HOME.
 
-. %%RC_SUBR%%
+. /etc/rc.subr
 
 name="dsh_web"
 rcvar="dsh_web_enable"
@@ -83,7 +83,7 @@ dsh_web_service_pids() {
     for _p in $(ps -axo pid= 2>/dev/null); do
         [ "$(ps -p "$_p" -o comm= 2>/dev/null)" = "node" ] || continue
         case "$(ps -p "$_p" -o args= 2>/dev/null)" in
-            *"%%PREFIX%%/bin/dsh web"*) printf '%s\n' "$_p" ;;
+            *"%%PREFIX%%/bin/dsh web"*|*"%%PREFIX%%/libexec/deepseek-harness/lib/bin.js web"*) printf '%s\n' "$_p" ;;
         esac
     done
 }
