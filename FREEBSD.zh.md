@@ -574,3 +574,12 @@ git -c core.hooksPath=/tmp/nohooks push <remote> <branch>
 - **构建**：`freebsd/sync-build-verify.sh` 11/12 步 `EXIT=0`（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation **1220 pairs** 全一致）；`vitest-scoped` 3 例 5s timeout / spawnSync ETIMEDOUT 为宿主机高负载假红，isolated rerun 全部通过（340 tests 基线）。
 - **port 侧**：`DISTVERSION` = `0.3.0rc4`，distfile `deepseek-harness-0.3.0rc4-freebsd-amd64.tar.gz`（129,310,355 B，sha256 `a5c6e159…`），`check-plist` 无问题，装完 `pkg info` = `0.3.0.r4`、`dsh --version` = `0.3.0-rc.4`，`dsh-jail-run` 仍为 `4755 root:wheel`。
 - **运行态与发布**：GitHub release [`freebsd-0.3.0rc4`](https://github.com/skywalk163/deepseek-harness/releases/tag/freebsd-0.3.0rc4)（id 491219444，4 资产）+ GitCode 空 release；`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0，`--profile headless` 回 `OK`。
+
+2026-12-26 在 0.88（FreeBSD 15.1 amd64，完整运行树）上验证了 **0.4.0-alpha.1**（合并提交 `1aa38bb2e0`，上游 `dsh-v0.4.0-alpha.1` 一并收入，2 处 CI workflow 冲突已解）：
+
+- **版本与运行时**：`package.json` = `0.4.0-alpha.1`；`dsh --version` = `0.4.0-alpha.1`（0.4~0.6 秒）。
+- **上游增量**：851 commit、5497 files changed（+159,929 / −100,572）；`freebsd/` 之外仍有 79 个 fork 侧文件改动；`audit-merge.sh` 全部 `[OK]`。
+- **构建**：`freebsd/sync-build-verify.sh` 11/12 步 `EXIT=0`（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation **1269 pairs** 全一致）；`vitest-scoped` 2 例 5s 内建超时为高负载假红，isolated rerun 通过（70/70 + 14/14）。
+- **port 侧**：`DISTVERSION` = `0.4.0a1`，distfile `deepseek-harness-0.4.0a1-freebsd-amd64.tar.gz`（130,194,994 B，sha256 `048e7f76…`），`check-plist` 无问题，装完 `pkg info` = `0.4.0.a1`、`dsh --version` = `0.4.0-alpha.1`，`dsh-jail-run` 仍为 `4755 root:wheel`。
+- **运行态与发布**：GitHub release [`freebsd-0.4.0a1`](https://github.com/skywalk163/deepseek-harness/releases/tag/freebsd-0.4.0a1)（id 497952190，4 资产）+ GitCode 空 release；`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0。
+- **插件闸门**：0.4.0-alpha.1 会拒绝 peer 范围只到 `^0.3.0-rc.1` 的插件；`dsh-providers-hub` 需 **≥ 2.64.261225**（旧版 2.53.261213 被跳过，headless 随后报 `raccoon` 的 `NO_ADAPTER`）。升级后 headless 已能进到 provider，但报 `raccoon: 登录态已过期，请重新登录`（账号态，需重新登录）。
