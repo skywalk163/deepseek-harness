@@ -37,6 +37,12 @@ cd "$REPO" || exit 2
 
 export PATH="$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/local/sbin:$PATH"
 export DSH_JAIL_RUN_BIN="${DSH_JAIL_RUN_BIN:-/var/dsh-jail-run}"
+# Upstream 0.4.0-rc.1 made tsrs the default compiler on non-CI machines, and
+# tsrs 7.1.0 ships no freebsd-x64 platform binary (darwin/win32/linux only).
+# The official native compiler (`typescript7`) does ship
+# @typescript/typescript-freebsd-x64, so FreeBSD defaults to it. An explicit
+# DSH_TYPESCRIPT_COMPILER from the caller still wins.
+export DSH_TYPESCRIPT_COMPILER="${DSH_TYPESCRIPT_COMPILER:-typescript7}"
 
 LOG="${DSH_SYNC_LOG:-/tmp/dsh-sync-build.$(id -u).log}"
 : > "$LOG" 2>/dev/null || LOG="/tmp/dsh-sync-build.$$.log"
