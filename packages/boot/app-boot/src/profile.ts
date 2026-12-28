@@ -746,6 +746,8 @@ export class ProfileRuntimeResolution implements RuntimeResolution {
   readonly linkedRoots: readonly LinkedRoot[]
   /** One line per later bundle that binds a name another bundle holds, declares another range, and reaches another copy. */
   readonly bundlePluginWarnings: readonly string[]
+  /** On-demand installation entry lookup attached by createHelpRuntimeResolution (non-enumerable at runtime). */
+  declare readonly resolveInstallationEntry?: (name: string) => RuntimeResolutionEntry | undefined
   readonly #source: ResolutionSource
 
   /**
