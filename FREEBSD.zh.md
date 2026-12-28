@@ -583,3 +583,12 @@ git -c core.hooksPath=/tmp/nohooks push <remote> <branch>
 - **port 侧**：`DISTVERSION` = `0.4.0a1`，distfile `deepseek-harness-0.4.0a1-freebsd-amd64.tar.gz`（130,194,994 B，sha256 `048e7f76…`），`check-plist` 无问题，装完 `pkg info` = `0.4.0.a1`、`dsh --version` = `0.4.0-alpha.1`，`dsh-jail-run` 仍为 `4755 root:wheel`。
 - **运行态与发布**：GitHub release [`freebsd-0.4.0a1`](https://github.com/skywalk163/deepseek-harness/releases/tag/freebsd-0.4.0a1)（id 497952190，4 资产）+ GitCode 空 release；`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；日志 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` 均为 0。
 - **插件闸门**：0.4.0-alpha.1 会拒绝 peer 范围只到 `^0.3.0-rc.1` 的插件；`dsh-providers-hub` 需 **≥ 2.64.261225**（旧版 2.53.261213 被跳过，headless 随后报 `raccoon` 的 `NO_ADAPTER`）。升级后 headless 已能进到 provider，但报 `raccoon: 登录态已过期，请重新登录`（账号态，需重新登录）。
+
+2026-12-28 在 0.88（FreeBSD 15.1 amd64，完整运行树）上验证了 **0.4.0-rc.1**（合并提交 `8f1183773b`，上游 `dsh-v0.4.0-rc.1` 一并收入，本轮无冲突）：
+
+- **版本与运行时**：`package.json` = `0.4.0-rc.1`；`dsh --version` = `0.4.0-rc.1`（real 0.88 秒）。
+- **上游增量**：281 commit / 2709 files changed（+59,352 / −40,943）；`audit-merge.sh` 全部 `[OK]`，冲突 0。
+- **构建**：`freebsd/sync-build-verify.sh` 十二步 `EXIT` 全 0，`build-lib#1` 首跑通过（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation **1305 pairs** 全一致、vitest **12 files / 340 tests**）。上游 0.4.0-rc.1 起非 CI 机器默认改用 tsrs 编译器，而 tsrs 7.1.0 没有 freebsd-x64 平台包；官方 TypeScript 7 提供 `@typescript/typescript-freebsd-x64`，故 fork 在 `freebsd/sync-build-verify.sh` 默认 `DSH_TYPESCRIPT_COMPILER=typescript7`（修复提交 `2ae791aec6`）。
+- **port 侧**：`DISTVERSION` = `0.4.0rc1`，distfile `deepseek-harness-0.4.0rc1-freebsd-amd64.tar.gz`（132,619,137 B，sha256 `71830fe5…`），`check-plist` 无问题，装完 `pkg info` = `0.4.0.r1`、`dsh --version` = `0.4.0-rc.1`，`dsh-jail-run` 仍为 `4755 root:wheel`。
+- **运行态与发布**：GitHub release [`freebsd-0.4.0rc1`](https://github.com/skywalk163/deepseek-harness/releases/tag/freebsd-0.4.0rc1)（id 500362927，4 资产）+ GitCode 空 release；`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；新启动段 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` / `version-mismatch` / `skipping profile bundle` 均为 0。
+- **headless**：`dsh --profile headless "reply with the single word OK"` 120 秒 / 180 秒均未返回（`RC=124`，无输出）；`dsh --profile headless --version` 正常输出 `0.4.0-rc.1`，待后续排查（provider / 账号态）。
