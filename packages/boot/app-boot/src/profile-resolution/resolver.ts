@@ -106,13 +106,14 @@ interface CompiledEntry extends RuntimeResolutionEntry {
 }
 
 interface CompiledResolution {
-  readonly entries: ReadonlyMap<string, CompiledEntry>
+  readonly entries: Map<string, CompiledEntry>
+  readonly resolveInstallationEntry?: (name: string) => RuntimeResolutionEntry | undefined
   readonly bundlePlugins: ReadonlyMap<string, string>
   readonly profilesDir: string
   readonly profileDir: string | undefined
   readonly profilePaths: readonly string[]
   readonly profile: readonly string[]
-  readonly installationPaths: readonly string[]
+  readonly installationPaths: string[]
   readonly linkedPaths: readonly string[]
   readonly localPackageNames: ReadonlySet<string>
   readonly esmRoutes: ResolutionRoutes
@@ -201,6 +202,7 @@ function prefixes(path: string): readonly string[] {
 function compileResolution(resolution: RuntimeResolution): CompiledResolution {
   return {
     entries: new Map(resolution.entries.map(entry => [entry.name, { ...entry, realDir: canonicalPath(entry.packageDir) }])),
+    ...(resolution.resolveInstallationEntry === undefined ? {} : { resolveInstallationEntry: resolution.resolveInstallationEntry }),
     bundlePlugins: new Map((resolution.bundlePlugins ?? []).map(plugin => [plugin.name, plugin.bundleDir])),
     profilesDir: resolution.profilesDir,
     profileDir: resolution.profileDir,
@@ -564,6 +566,22 @@ class ResolutionRouter {
     return parentRoutes
   }
 
+  /** Resolve a lazily supplied installation entry on first use and add its interception paths. */
+  private entryFor(name: string, resolution: CompiledResolution): CompiledEntry | undefined {
+    const existing = resolution.entries.get(name)
+    if (existing !== undefined) return existing
+    const lazy = resolution.resolveInstallationEntry?.(name)
+    if (lazy === undefined) return undefined
+    const entry: CompiledEntry = { ...lazy, realDir: canonicalPath(lazy.packageDir) }
+    resolution.entries.set(name, entry)
+    if (lazy.scope === 'installation') {
+      for (const prefix of prefixes(lazy.packageDir)) {
+        if (!resolution.installationPaths.includes(prefix)) resolution.installationPaths.push(prefix)
+      }
+    }
+    return entry
+  }
+
   private routeScoped(
     request: string,
     parentRoutes: ParentRoutes,
@@ -587,7 +605,7 @@ class ResolutionRouter {
 
     if (layer.kind === 'linked') return this.routeLinked(request, name, parent, resolution, flavor, cjs)
 
-    const target = resolution.entries.get(name)
+    const target = this.entryFor(name, resolution)
     const candidates: string[] = []
     const localSearchPaths: string[] = []
     for (const searchPath of createRequire(parent).resolve.paths(name) as string[]) {
@@ -639,7 +657,7 @@ class ResolutionRouter {
     request: string, name: string, parent: string, resolution: CompiledResolution,
     flavor: 'esm' | 'cjs', cjs: CommonJsLookup | undefined,
   ): ResolutionRouteState {
-    const target = resolution.entries.get(name)
+    const target = this.entryFor(name, resolution)
     if (target === undefined) return { route: { kind: 'native' } }
     const ancestors = this.nodeModulePaths(dirname(parent))
     const ancestorSet = new Set(ancestors)

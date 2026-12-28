@@ -6,8 +6,10 @@
  * @module @deepseek-ai/dsh-app-boot/profile
  */
 
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFile as readFileAsync, realpath as realpathAsync, stat as statAsync } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { applyEntryPatches, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
@@ -169,6 +171,11 @@ export interface RuntimeResolution {
   readonly bundlePlugins?: readonly BundlePlugin[]
   /** Active profile links to external directories, sorted by name. */
   readonly linkedRoots: readonly LinkedRoot[]
+  /**
+   * Optional on-demand installation lookup for entries omitted from {@link entries}; the help fast path uses it to
+   * resolve only the packages its boot imports instead of scanning the whole installation dependency graph.
+   */
+  resolveInstallationEntry?(name: string): RuntimeResolutionEntry | undefined
 }
 
 /**
@@ -329,18 +336,161 @@ function profileDependencyNames(manifest: ProfileManifest): string[] {
     ...Object.keys(manifest.optionalDependencies ?? {})]
 }
 
-/** Resolve the installation packages that the runtime resolver supplies to every profile. */
-function collectInstallationScopePackages(
-  installAnchor: string, skippedBundles: ReadonlySet<string>,
-): {
+const RESOLUTION_CACHE_FORMAT = 1
+/** Bound on concurrent manifest reads during installation scope discovery. */
+const INSTALLATION_MANIFEST_CONCURRENCY = 8
+
+interface InstallationScopeData {
   packageNames: ReadonlySet<string>
   packageDirs: ReadonlyMap<string, string>
   declarers: ReadonlyMap<string, string>
   versions: ReadonlyMap<string, string | undefined>
-} {
+}
+
+interface InstallationScopeCacheFile {
+  format: number
+  key: string
+  packages: { name: string; packageDir: string; declarer: string; version: string | null }[]
+}
+
+async function pathExistsAsync(path: string): Promise<boolean> {
+  try {
+    await statAsync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function packageDirFromAnchorAsync(anchor: string, packageName: string): Promise<string | undefined> {
+  for (const searchPath of createRequire(anchor).resolve.paths(packageName) ?? []) {
+    const candidate = join(searchPath, packageName)
+    if (await pathExistsAsync(join(candidate, 'package.json'))) return candidate
+  }
+  return undefined
+}
+
+async function realModuleDirectoryAsync(path: string): Promise<string> {
+  return (process as NodeJS.Process & { pkg?: unknown }).pkg !== undefined
+    ? realModuleDirectory(path)
+    : await realpathAsync(path)
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[], limit: number, worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let next = 0
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = next
+      next += 1
+      if (index >= items.length) return
+      const item = items[index]
+      if (item === undefined) return
+      results[index] = await worker(item)
+    }
+  })
+  await Promise.all(runners)
+  return results
+}
+
+function installationScopeCacheKey(
+  canonicalAnchor: string, appManifest: ProfileManifest, skippedBundles: ReadonlySet<string>,
+): string {
+  const parts: unknown[] = [RESOLUTION_CACHE_FORMAT, canonicalAnchor, appManifest, [...skippedBundles].sort()]
+  let directory = dirname(canonicalAnchor)
+  for (let depth = 0; depth < 6; depth += 1) {
+    for (const name of ['node_modules/.modules.yaml', 'pnpm-lock.yaml']) {
+      const candidate = join(directory, name)
+      try {
+        const info = statSync(candidate)
+        parts.push(candidate, info.mtimeMs, info.size)
+      } catch {
+        // Missing package-manager metadata does not change the fingerprint.
+      }
+    }
+    const nodeModules = join(directory, 'node_modules')
+    try {
+      const info = statSync(nodeModules)
+      parts.push(nodeModules, info.mtimeMs, info.size)
+      for (const entry of readdirSync(nodeModules)) {
+        if (!entry.startsWith('@')) continue
+        const scope = join(nodeModules, entry)
+        try {
+          const scopeInfo = statSync(scope)
+          parts.push(scope, scopeInfo.mtimeMs, scopeInfo.size)
+        } catch {
+          // A vanishing scope directory changes node_modules mtime and is already reflected there.
+        }
+      }
+    } catch {
+      // Missing node_modules leaves the fingerprint unchanged.
+    }
+    const parent = dirname(directory)
+    if (parent === directory) break
+    directory = parent
+  }
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
+
+function readInstallationScopeCache(home: string, key: string): InstallationScopeData | undefined {
+  try {
+    const path = join(home, 'cache', 'runtime-resolution', `installation-${key}.json`)
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as InstallationScopeCacheFile
+    if (parsed.format !== RESOLUTION_CACHE_FORMAT || parsed.key !== key || !Array.isArray(parsed.packages)) return undefined
+    const packageNames = new Set<string>()
+    const packageDirs = new Map<string, string>()
+    const declarers = new Map<string, string>()
+    const versions = new Map<string, string | undefined>()
+    for (const item of parsed.packages) {
+      if (typeof item?.name !== 'string' || typeof item.packageDir !== 'string' || typeof item.declarer !== 'string') return undefined
+      if (packageDirs.has(item.name)) return undefined
+      const version = item.version === null || item.version === undefined ? undefined : String(item.version)
+      packageNames.add(item.name)
+      packageDirs.set(item.name, item.packageDir)
+      declarers.set(item.name, item.declarer)
+      versions.set(item.name, version)
+    }
+    return { packageNames, packageDirs, declarers, versions }
+  } catch {
+    return undefined
+  }
+}
+
+function writeInstallationScopeCache(home: string, key: string, data: InstallationScopeData): void {
+  try {
+    const directory = join(home, 'cache', 'runtime-resolution')
+    mkdirSync(directory, { recursive: true })
+    const path = join(directory, `installation-${key}.json`)
+    const temporary = join(directory, `.installation-${key}-${process.pid}-${Date.now()}.tmp`)
+    const payload: InstallationScopeCacheFile = {
+      format: RESOLUTION_CACHE_FORMAT,
+      key,
+      packages: [...data.packageDirs].map(([name, packageDir]) => ({
+        name,
+        packageDir,
+        declarer: data.declarers.get(name) as string,
+        version: data.versions.get(name) ?? null,
+      })),
+    }
+    writeFileSync(temporary, JSON.stringify(payload) + '\n')
+    renameSync(temporary, path)
+  } catch {
+    // The cache is an optimization only; an unwritable home recomputes on every launch.
+  }
+}
+
+/** Resolve the installation packages that the runtime resolver supplies to every profile. */
+async function collectInstallationScopePackages(
+  installAnchor: string, skippedBundles: ReadonlySet<string>, home: string,
+): Promise<InstallationScopeData> {
   // Real declaring paths keep workspace symlinks under node_modules from disabling tsx path mappings.
   const canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
   const appManifest = readPackageManifest(canonicalAnchor)
+  const cacheKey = installationScopeCacheKey(canonicalAnchor, appManifest, skippedBundles)
+  const cached = readInstallationScopeCache(home, cacheKey)
+  if (cached !== undefined) return cached
   const links = new Map<string, string>()
   const declarers = new Map<string, string>()
   const versions = new Map<string, string | undefined>()
@@ -352,35 +502,54 @@ function collectInstallationScopePackages(
     declarers.set(appManifest.name, canonicalAnchor)
     versions.set(appManifest.name, appManifest.version)
   }
-  // BFS over the resolvable dependency graph; the visited set is the link
-  // map itself (first resolution wins, matching Node's own nearest-wins).
-  const queue: { anchor: string; manifest: ProfileManifest }[] = [{ anchor: canonicalAnchor, manifest: appManifest }]
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    // Peer dependencies participate: Service Definition packages (dsh-subprocess,
-    // dsh-compaction, ...) are peers of their implementations, never plain
-    // dependencies, yet out-of-tree plugins import them directly.
-    /* v8 ignore next -- a real app manifest always declares dependencies */
-    for (const dep of profileDependencyNames(next.manifest)) {
-      if (links.has(dep)) continue
-      const dir = packageDirFromAnchor(next.anchor, dep)
+  // Level-order BFS over the resolvable dependency graph; the visited set is the link
+  // map itself (first resolution wins, matching Node's own nearest-wins). Each level
+  // reads its manifests with bounded concurrency, then commits entries in discovery order.
+  let frontier: { anchor: string; manifest: ProfileManifest }[] = [{ anchor: canonicalAnchor, manifest: appManifest }]
+  while (frontier.length > 0) {
+    const edges: { dep: string; anchor: string }[] = []
+    const names = new Set<string>()
+    for (const next of frontier) {
+      // Peer dependencies participate: Service Definition packages (dsh-subprocess,
+      // dsh-compaction, ...) are peers of their implementations, never plain
+      // dependencies, yet out-of-tree plugins import them directly.
+      /* v8 ignore next -- a real app manifest always declares dependencies */
+      for (const dep of profileDependencyNames(next.manifest)) {
+        if (links.has(dep) || names.has(dep)) continue
+        names.add(dep)
+        edges.push({ dep, anchor: next.anchor })
+      }
+    }
+    const loaded = await mapWithConcurrency(edges, INSTALLATION_MANIFEST_CONCURRENCY, async (edge) => {
+      const dir = await packageDirFromAnchorAsync(edge.anchor, edge.dep)
       // A declared-but-uninstalled dependency cannot be a loader-visible
       // plugin; skip it rather than fail the whole boot.
-      if (dir === undefined) continue
-      const manifestPath = join(realModuleDirectory(dir), 'package.json')
+      if (dir === undefined) return undefined
+      const manifestPath = join(await realModuleDirectoryAsync(dir), 'package.json')
       let manifest: ProfileManifest
       try {
-        manifest = skippedBundles.has(dep) ? readProfileManifest('dsh', dir) : readPackageManifest(manifestPath)
+        manifest = skippedBundles.has(edge.dep)
+          ? readProfileManifest('dsh', dir)
+          : JSON.parse(await readFileAsync(manifestPath, 'utf8')) as ProfileManifest
       } catch (error) {
-        if (!skippedBundles.has(dep)) throw error
-        continue
+        if (!skippedBundles.has(edge.dep)) throw error
+        return undefined
       }
-      links.set(dep, dir)
-      declarers.set(dep, next.anchor)
-      versions.set(dep, manifest.version)
-      queue.push({ anchor: manifestPath, manifest })
+      return { dep: edge.dep, dir, anchor: edge.anchor, manifestPath, manifest }
+    })
+    const nextFrontier: { anchor: string; manifest: ProfileManifest }[] = []
+    for (const item of loaded) {
+      if (item === undefined) continue
+      links.set(item.dep, item.dir)
+      declarers.set(item.dep, item.anchor)
+      versions.set(item.dep, item.manifest.version)
+      nextFrontier.push({ anchor: item.manifestPath, manifest: item.manifest })
     }
+    frontier = nextFrontier
   }
-  return { packageNames: new Set(links.keys()), packageDirs: links, declarers, versions }
+  const data: InstallationScopeData = { packageNames: new Set(links.keys()), packageDirs: links, declarers, versions }
+  writeInstallationScopeCache(home, cacheKey, data)
+  return data
 }
 
 /** Inputs for {@link createRuntimeResolution}. */
@@ -404,8 +573,8 @@ export async function createRuntimeResolution(
   const { installAnchor, profile, home = resolveDshHome() } = options
   const profilesDir = join(home, PROFILES_DIR)
   const manifest = readOptionalProfileManifest(profile)
-  const { packageNames, packageDirs, declarers, versions } = collectInstallationScopePackages(
-    installAnchor, new Set(profile?.skippedBundles.map(skipped => skipped.packageName)),
+  const { packageNames, packageDirs, declarers, versions } = await collectInstallationScopePackages(
+    installAnchor, new Set(profile?.skippedBundles.map(skipped => skipped.packageName)), home,
   )
   const profileDeclarers = new Map<string, string>()
   const profileVersions = new Map<string, string | undefined>()
@@ -433,6 +602,63 @@ export async function createRuntimeResolution(
     ]),
     bundlePlugins: Object.freeze(bundlePlugins.plugins),
   }, Object.freeze(bundlePlugins.warnings)))
+}
+
+/**
+ * Lightweight runtime resolution for an invocation that only prints help: the profile's own bundle bindings and
+ * link roots are kept, but installation packages are looked up on demand instead of scanning the entire installation
+ * dependency graph before the help plugin can load.
+ * @param options - installation anchor, optional loaded profile, and Harness home.
+ * @returns a runtime resolution with lazy installation entries.
+ */
+export async function createHelpRuntimeResolution(
+  options: RuntimeResolutionOptions,
+): Promise<ProfileRuntimeResolution> {
+  const { installAnchor, profile, home = resolveDshHome() } = options
+  const profilesDir = join(home, PROFILES_DIR)
+  const manifest = readOptionalProfileManifest(profile)
+  const canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
+  const skippedBundles = new Set(profile?.skippedBundles.map(skipped => skipped.packageName))
+  const lazyEntries = new Map<string, RuntimeResolutionEntry | undefined>()
+  const resolveInstallationEntry = (name: string): RuntimeResolutionEntry | undefined => {
+    if (lazyEntries.has(name)) return lazyEntries.get(name)
+    let entry: RuntimeResolutionEntry | undefined
+    try {
+      const dir = packageDirFromAnchor(canonicalAnchor, name)
+      if (dir !== undefined) {
+        const manifestPath = join(realModuleDirectory(dir), 'package.json')
+        const dependencyManifest = skippedBundles.has(name)
+          ? readProfileManifest('dsh', dir)
+          : readPackageManifest(manifestPath)
+        entry = Object.freeze({
+          name,
+          packageDir: dir,
+          version: dependencyManifest.version,
+          declarer: canonicalAnchor,
+          scope: 'installation' as const,
+        })
+      }
+    } catch {
+      // Help is best-effort: an unrelated broken package manifest should not prevent usage from printing.
+      entry = undefined
+    }
+    lazyEntries.set(name, entry)
+    return entry
+  }
+  const localPackageNames = profile === undefined ? [] : installedProfilePackageNames(profile, manifest)
+  const linkedRoots = profile === undefined ? [] : linkedProfileRoots(profile, profilesDir)
+  const bundlePlugins = profile === undefined ? { plugins: [], warnings: [] } : mergeBundlePlugins(profile)
+  const entries: RuntimeResolutionEntry[] = []
+  const resolution = new ProfileRuntimeResolution({ installAnchor, profileDir: profile?.dir, home }, {
+    profilesDir,
+    profileDir: profile?.dir,
+    localPackageNames: Object.freeze(localPackageNames),
+    linkedRoots: Object.freeze(linkedRoots.map(root => Object.freeze(root))),
+    entries: Object.freeze(entries),
+    bundlePlugins: Object.freeze(bundlePlugins.plugins),
+  }, Object.freeze(bundlePlugins.warnings), resolveInstallationEntry)
+  // The Promise return type is the pre-stable API; construction has no asynchronous step.
+  return await Promise.resolve(resolution)
 }
 
 /**
@@ -526,8 +752,14 @@ export class ProfileRuntimeResolution implements RuntimeResolution {
    * @param source - inputs of {@link createRuntimeResolution}, reused by {@link computeLatestResolution}.
    * @param table - the computed package table.
    * @param bundlePluginWarnings - the warnings recorded while `table.bundlePlugins` was bound.
+   * @param resolveInstallationEntry - optional on-demand installation entry lookup for the help fast path.
    */
-  constructor(source: ResolutionSource, table: RuntimeResolution, bundlePluginWarnings: readonly string[] = []) {
+  constructor(
+    source: ResolutionSource,
+    table: RuntimeResolution,
+    bundlePluginWarnings: readonly string[] = [],
+    resolveInstallationEntry?: (name: string) => RuntimeResolutionEntry | undefined,
+  ) {
     this.#source = source
     this.profilesDir = table.profilesDir
     this.profileDir = table.profileDir
@@ -536,6 +768,10 @@ export class ProfileRuntimeResolution implements RuntimeResolution {
     this.bundlePlugins = table.bundlePlugins ?? []
     this.linkedRoots = table.linkedRoots
     this.bundlePluginWarnings = bundlePluginWarnings
+    if (resolveInstallationEntry !== undefined) {
+      // Non-enumerable so Worker environment data (structured clone) keeps only the portable table.
+      Object.defineProperty(this, 'resolveInstallationEntry', { value: resolveInstallationEntry, enumerable: false })
+    }
     Object.freeze(this)
   }
 

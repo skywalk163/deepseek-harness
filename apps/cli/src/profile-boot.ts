@@ -17,6 +17,7 @@ import { FiberState, type Context } from '@deepseek-ai/cordis'
 import {
   boot, getDshRuntimeVersion,
   readProfilePatches,
+  createHelpRuntimeResolution,
   createRuntimeResolution,
   initProfile,
   installFailLoud,
@@ -220,16 +221,28 @@ interface ComposedProfile {
  * @param resolvedProfile - application-owned profile and installation.
  * @returns the profile and its patch layers.
  */
+/** Whether the invocation requests the app's own help before any `--` terminator. */
+function argsRequestHelp(args: readonly string[]): boolean {
+  for (const argument of args) {
+    if (argument === '--') return false
+    if (argument === '-h' || argument === '--help') return true
+  }
+  return false
+}
+
 async function composeProfile(
   name: string,
   patchFiles: readonly string[],
   fromDefaultProfile?: string,
   resolvedProfile?: ResolvedProfileRuntime,
+  fastHelp = false,
 ): Promise<ComposedProfile> {
   const profile = resolvedProfile?.profile ?? prepareProfile(name, true, fromDefaultProfile)
   if (resolvedProfile !== undefined) writeFileSync(join(profile.dir, PROFILE_ROOT_FILENAME), PROFILE_ROOT_CONFIG)
   const resolutionOptions = { installAnchor: resolvedProfile?.installAnchor ?? INSTALL_ANCHOR, profile }
-  const resolution = await createRuntimeResolution(resolutionOptions)
+  const resolution = fastHelp
+    ? await createHelpRuntimeResolution(resolutionOptions)
+    : await createRuntimeResolution(resolutionOptions)
   reportBundlePluginWarnings(NAME, resolution)
   return { profile, resolution, overlayPaths: patchFiles.map(file => resolve(file)) }
 }
@@ -303,6 +316,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
   try {
     const composed = await composeProfile(
       options.profile, options.patchFiles, options.fromDefaultProfile, options.resolvedProfile,
+      argsRequestHelp(options.args),
     )
     const appReady = createAppReady()
     const shutdown = createProcessShutdown(dispose)
