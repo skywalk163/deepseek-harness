@@ -42,4 +42,5 @@
 
 ## 5. 发布
 
-- 待：git commit（port distinfo/pkg-plist + 本 log）→ `freebsd/push.sh` 推 3 远端 → 替换 GitHub release `freebsd-0.4.0rc1` 资产（tar.gz / devel diff / distinfo.fragment / pkg-plist.fragment）→ 复核。
+- port/日志提交 `cf67c79cf3`；`sh freebsd/push.sh` 三远端 master 均 OK 并 `ls-remote` 复核一致：github/gitea/gitcode = `cf67c79cf3c2c34cd29ad0e5506cabcfe444c64c`，基线 tag `fork-after-upstream-v0.4.0-rc.1` = `8f1183773b`（`RESULT: OK`）。
+- GitHub release `freebsd-0.4.0rc1`（id 500362927）四资产原地替换并复核：tar.gz id `959602372`（132,595,353 B）、devel-deepseek-harness.diff.gz id `959607220`（324,439 B）、distinfo.fragment id `959607488`（189 B）、pkg-plist.fragment id `959607613`（10,236,348 B）。GitCode release 仍指向同 tag，无二进制附件。
