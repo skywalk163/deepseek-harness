@@ -44,6 +44,11 @@ export DSH_JAIL_RUN_BIN="${DSH_JAIL_RUN_BIN:-/var/dsh-jail-run}"
 # DSH_TYPESCRIPT_COMPILER from the caller still wins.
 export DSH_TYPESCRIPT_COMPILER="${DSH_TYPESCRIPT_COMPILER:-typescript7}"
 
+# 上游 scripts/build.ts 会注入 client build 公开值；本脚本直接跑 build:lib/build:web，
+# 不导出的话 process.env.DSH_CLIENT_VERSION 会被折成 undefined，通用设置「版本与更新」不显示版本行。
+export DSH_CLIENT_VERSION="$(node -p "require('./package.json').version")"
+export DSH_CLIENT_COMMIT_HASH="$(git rev-parse HEAD | cut -c1-7)"
+
 LOG="${DSH_SYNC_LOG:-/tmp/dsh-sync-build.$(id -u).log}"
 : > "$LOG" 2>/dev/null || LOG="/tmp/dsh-sync-build.$$.log"
 
@@ -104,6 +109,7 @@ if ! step "build-lib#1" pnpm run build:lib; then
 fi
 
 step "build-web" pnpm run build:web || { say "RESULT: FAILED(build:web)"; exit 1; }
+stepsh "client-version" 'node freebsd/verify-client-version.mjs' || { say "RESULT: FAILED(client-version)"; exit 1; }
 
 say "--- 自动验证 ---"
 stepsh "native-addon" 'find native/system/packages -maxdepth 3 -name system.node'
