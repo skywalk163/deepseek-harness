@@ -113,20 +113,20 @@ async function harness(
   internals: retryRetryInternals = {},
 ): Promise<{ ctx: Context; retryFiber: Fiber; disposeAdapter: () => void }> {
   const ctx = new Context()
-  await ctx.plugin(LlmRuntime)
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(PersistedSessionDataService)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolRegistry)
-  await ctx.plugin(AgentRegistry)
+  await ctx.use(LlmRuntime)
+  await ctx.use(SessionStore)
+  await ctx.use(PersistedSessionDataService)
+  await ctx.use(SessionProjectionRegistry)
+  await ctx.use(SystemPrompt)
+  await ctx.use(ToolRuntime)
+  await ctx.use(NativeToolRegistry)
+  await ctx.use(AgentRegistry)
   beforeRetry?.(ctx)
   adapter.configureRetryPolicies(policies)
-  const retryFiber = await ctx.plugin(Object.assign(async (inner: Context) => {
+  const retryFiber = await ctx.use(Object.assign(async (inner: Context) => {
     await retry.apply(inner, {}, internals)
   }, { inject: retry.inject }))
-  await ctx.plugin(AgentLoop, {})
+  await ctx.use(AgentLoop, {})
   const disposeAdapter = ctx.llm.registerAdapter(['mock', 'other'], adapter)
   return { ctx, retryFiber, disposeAdapter }
 }
@@ -951,7 +951,7 @@ describe('provider-routed retry policy', () => {
     })
   })
 
-  it('continues a captured callback after disposal past the disposed listener', async () => {
+  it.each(['during', 'after'])('delegates a captured callback %s disposal', async (phase) => {
     const adapter = new ScriptedAdapter([new LlmError('bad key', 'AUTH')])
     const captured = Promise.withResolvers<undefined>()
     let invokeCaptured: (() => Promise<void>) | undefined
@@ -977,12 +977,14 @@ describe('provider-routed retry policy', () => {
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
     await captured.promise
 
-    await mounted.retryFiber.dispose()
+    if (phase === 'during') void mounted.retryFiber.task(() => idle)
+    const disposal = mounted.retryFiber.dispose()
+    if (phase === 'after') await disposal
     if (invokeCaptured === undefined) throw new Error('request-finish waterfall did not capture retry callback')
     await invokeCaptured()
     await idle
+    await disposal
 
-    // Removed listeners are skipped, so the captured continuation reaches the still-active downstream policy.
     expect(downstreamCalls).toBe(1)
     expect(adapter.requests).toHaveLength(1)
   })

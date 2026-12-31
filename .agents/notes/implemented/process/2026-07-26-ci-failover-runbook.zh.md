@@ -12,6 +12,8 @@ Status: implemented
 
 主要 Linux 作业（`node-24`、`node-24-coverage` 分片矩阵的两个条目及合并它们的 `node-24-coverage-report`、`node-24-build`、在它之后开始的 `node-24-typecheck-cross-check`、恢复 `node-24-build` 产物的 `node-24-consumers`，以及 `node-24-web-snapshot` 分片矩阵的两个条目）、两个 `node-compat` 矩阵条目，以及 `all-checks-passed`、`windows-checks-passed`、`python-checks-passed` 三个判定作业通过 `DSH_CI_FAILOVER_LINUX` 解析；原生 Windows 作业通过 `DSH_CI_FAILOVER_WINDOWS` 解析。一个平台的开关不会重定向另一个平台。仓库写者将变量设为 `selfhosted` 时，适用的可信作业选择 `vm-backup` 或 `dsh-win-ci`；`blacksmith` 取值按 [Blacksmith 运行器选择规则](../../../../.github/workflows/ci.yml) 路由参与切换的作业；未设置或任何其它值保留工作流定义的托管回退。Node 兼容性作业接受 master 推送或来自同仓库、非 fork 且作者不是 Dependabot 的 PR，使用隔离运行时设置，并在未设置与非特殊值下保留 `ubuntu-latest` 回退；blacksmith 分支不带上述任何条件。在 `selfhosted` 取值下，Linux 故障切换会限制快照并发，并跳过托管软件包缓存恢复。三个判定作业跟随 Linux 开关，避免继续在不可用的托管池排队。每个开关都是写者可管理的仓库状态而非一次合并，因此在检查失败时仍然有效。
 
+设置 `DSH_CI_FAILOVER_WINDOWS=blacksmith` 时，每个 [Windows 覆盖率分片](../../../../.github/workflows/ci-windows.yml) 使用 8 个 vCPU。保留两个分片可以限制并发作业数，并保持文件分配不变。较小的运行器可能耗时更长，因此要按各自费率比较运行器的总分钟费用，同时比较合并报表完成前的耗时。默认托管分片仍使用 16 核。
+
 [CI standby](../../../../.github/workflows/ci-standby.yml) 每天在 UTC 07:00 和 19:00 对 master 运行演练，独立于 [CI master](../../../../.github/workflows/ci-master.yml)。演练只运行 `check:ci:linux-primary` 和 `check:ci:windows-complete` 两个未分片的聚合检查，不覆盖拉取请求的全部检查。每个池各用一个作业串行执行门禁，覆盖率检查内部并行运行四个分区。新演练不会中断正在执行的演练。切换前请核实最近一次已完成演练的提交、时间和结果。
 
 ### 发布演练共用 Linux 开关
@@ -39,6 +41,8 @@ Status: implemented
 **谁能扳动这个变量。**GitHub 的 API 允许任何具有写权限的协作者管理仓库变量，因此每个开关实际是写者级而非严格的管理员级。在本仓库的信任模型下这并不构成升权：runner group 接纳本私有、禁 fork 仓库的全部工作流（这是让 PR 引用的故障切换得以成立的刻意取舍），因此任何写者本就可以通过推送分支工作流触达这台虚拟机。抵御不可信代码的边界是仓库成员资格；变量只是为成员路由工作。
 
 ## 切换期间的容量
+
+为匹配的 PR 的[会话升级报告](../../../../.github/workflows/session-upgrades.yml)额外预留一个 Linux 运行器。构建使用与必需作业相同的 Linux 运行器池选择规则，四个并发回放共用该运行器。
 
 启用 `DSH_CI_FAILOVER_LINUX=selfhosted` 时，除定时演练外，还需为每个符合条件的 PR 或 master 推送预留主 CI 和三个发布演练作业的容量。估算时要计入两个 Node 兼容性作业。每个作业一次只运行一个门禁，并将运行时下载到临时目录；Node 24.22.3 作业还要构建工作区。
 

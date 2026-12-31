@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { FiberState, type Context } from '@deepseek-ai/cordis'
+import type { Context } from '@deepseek-ai/cordis'
 import {
   boot, getDshRuntimeVersion,
   readProfilePatches,
@@ -354,7 +354,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       // Before any config-tree entry mounts, so plugins resolve all launch-time
       // environment values from the same immutable launch snapshot.
       hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.environment)
-      await hostCtx.plugin(PluginPackages, {
+      await hostCtx.use(PluginPackages, {
         resolution: composed.resolution,
       })
       // The command line and bounded exit request are launcher facts available
@@ -367,7 +367,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     })
     app.current = ctx
     if (!signalShutdown.signal.aborted
-      && ctx.fiber.state === FiberState.ACTIVE
+      && ctx.fiber.isReady
       && ctx.get('loader') !== undefined) {
       appReady.commit()
     }

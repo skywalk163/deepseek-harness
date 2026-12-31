@@ -19,7 +19,7 @@ describe('time-context activation', () => {
       await ctx.fiber.dispose()
     })
     await mountAgentLoopTestDependencies(ctx)
-    await ctx.plugin(AgentLoop, {})
+    await ctx.use(AgentLoop, {})
     const adapter = new MockAdapter([textResponse('ready')])
     ctx.llm.registerAdapter(['mock'], adapter)
     const agent = await createTestAgent(ctx, brandString<SessionId>('initial-time'), { provider: 'mock', model: 'mock' })
@@ -33,7 +33,7 @@ describe('time-context activation', () => {
       return handle
     })
     onTestFinished(() => { spy.mockRestore() })
-    const fiber = ctx.plugin(timeContext, { timeZone: 'UTC' })
+    const fiber = ctx.use(timeContext, { timeZone: 'UTC' })
     await registered.promise
     const preparing = Promise.withResolvers<undefined>()
     ctx.on('agent/pre-step', (_payload, next) => {
@@ -58,9 +58,10 @@ describe('time-context activation', () => {
     await agent.whenIdle()
 
     const readings = agent.session.snapshotEvents().filter(event => event.type === 'user/message' && event.data.source.kind === 'time-context')
-    expect(readings).toHaveLength(outcome === 'ready' ? 1 : 0)
-    expect(adapter.requests).toHaveLength(outcome === 'ready' ? 1 : 0)
-    if (outcome === 'ready') {
+    const completesRequest = outcome === 'ready' || outcome === 'disposed'
+    expect(readings).toHaveLength(completesRequest ? 1 : 0)
+    expect(adapter.requests).toHaveLength(completesRequest ? 1 : 0)
+    if (completesRequest) {
       expect(adapter.requests[0]?.messages.flatMap(message => message.content)
         .some(block => block.type === 'text' && block.text.startsWith('<system-reminder>\nTime sampled while preparing turn 1, step 1:'))).toBe(true)
     }

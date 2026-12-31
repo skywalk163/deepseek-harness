@@ -434,6 +434,11 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'The native provider owns application consent and cancellation; the optional Client page queries and changes those decisions through its Remote.',
   },
   {
+    key: 'cuaTools', pkg: 'cua', title: 'Computer use tools for Agent presets',
+    mode: 'core', consumers: ['tool-cua'],
+    note: 'A preset mounts the tool, guidance and optional skill together. The native provider owns authorization and the private program runtime.',
+  },
+  {
     key: 'cuaPrograms', pkg: 'cua', title: 'Computer Use program environments',
     mode: 'core', consumers: ['cua-mcp'],
     note: 'The provider owns the retained cua_run_code runtime; a host without a model releases one Agent\'s environment and reads the configured screenshot request target through it.',
@@ -732,8 +737,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'DeepSeek account',
     mode: 'service',
     implementations: [],
-    consumers: ['deepseek-auth', 'llm-deepseek-account'],
-    note: 'The Host owns browser authorization and local credentials and releases per-request credentials to DeepSeek request authentication; the account model route registers its running-task report, and UI consumers receive state without tokens.',
+    consumers: ['deepseek-account-notifications', 'deepseek-chat-import', 'llm-deepseek-account'],
+    note: 'The Host owns browser authorization and local credentials, registers the account sign-in as a credential source with DeepSeek request authentication, and authorizes the Harness API requests of the notification service and the chat import; the account model route registers its running-task report, and UI consumers receive state without tokens.',
   },
   {
     key: 'deepseekAuth',
@@ -741,8 +746,17 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'DeepSeek request authentication',
     mode: 'service',
     implementations: [],
-    consumers: ['llm-deepseek-account', 'llm-deepseek-api-key', 'web-deepseek-api', 'web-search-deepseek'],
-    note: 'Every DeepSeek API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers.',
+    consumers: ['deepseek-account', 'llm-deepseek-account', 'llm-deepseek-api-key', 'web-deepseek-api', 'web-search-deepseek'],
+    note: 'Every DeepSeek model API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers. The account service registers the sign-in as a source.',
+  },
+  {
+    key: 'deepseekAccountNotifications',
+    pkg: 'deepseek-account-notifications',
+    title: 'DeepSeek account notifications',
+    mode: 'service',
+    implementations: [],
+    consumers: ['client-ui-account-notifications'],
+    note: 'Serves the notification list, one notification\'s content, and interaction reports of the signed-in account to the browser; each request goes to the Harness API with the authorization the account service releases.',
   },
   {
     key: 'authorization',

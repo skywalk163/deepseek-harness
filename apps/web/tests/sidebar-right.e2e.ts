@@ -521,9 +521,9 @@ describe('web e2e: shipped right Sidebar', () => {
         const appearance = await action.evaluate((node) => {
           const style = getComputedStyle(node)
           const box = node.getBoundingClientRect()
-          return { width: box.width, height: box.height, radius: style.borderRadius, fill: style.backgroundColor }
+          return { width: box.width, height: box.height, radius: (s => s.borderRadius.replace(/\d+(?:\.\d+)?px/g, v => `${Math.round(parseFloat(v) / Number(s.getPropertyValue('--dsw-corner-radius-scale') || 1) * 100) / 100}px`))(style), fill: style.backgroundColor }
         })
-        expect(appearance).toMatchObject({ width: 28, height: 28, radius: '8px' })
+        expect(appearance).toMatchObject({ width: 28, height: 28, radius: '6px' })
         expect(appearance.fill).not.toBe('rgba(0, 0, 0, 0)')
         if (hoverFill === undefined) hoverFill = appearance.fill
         else expect(appearance.fill).toBe(hoverFill)
@@ -1020,7 +1020,7 @@ describe('web e2e: shipped right Sidebar', () => {
       await column.locator('[data-textpreview-state="text"]')
         .waitFor({ timeout: 15_000 })
         .catch(() => { throw new Error(`preview never settled; wire=${JSON.stringify(wire)}`) })
-      expect(await column.locator('pre').first().innerText()).toContain('produced by the seeded turn')
+      expect(await column.locator('[data-code-viewer] .cm-line').first().innerText()).toContain('produced by the seeded turn')
       // The whole batch-E chain in one frame: a file mention in the
       // conversation, the tab it opened, and the file's real content read over
       // the workspace endpoint.
@@ -1124,12 +1124,12 @@ describe('web e2e: shipped right Sidebar', () => {
         expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
         // The settled Session stayed a recent view, so its preview keeps the wrap choice made before switching.
         expect(await wrap.getAttribute('aria-pressed')).toBe('false')
-        expect(await column.locator('pre').first().innerText()).toContain('produced by the seeded turn')
+        expect(await column.locator('[data-code-viewer] .cm-line').first().innerText()).toContain('produced by the seeded turn')
         let warningStart = fxTripwire.warnings.length
         await fx.reload({ waitUntil: 'load' })
         acknowledgeReloadConnectionLoss(fxTripwire, warningStart)
         await expect.poll(records, { timeout: 15_000 }).toEqual(before)
-        await expect.poll(async () => await column.locator('pre').first().innerText()).toContain('produced by the seeded turn')
+        await expect.poll(async () => await column.locator('[data-code-viewer] .cm-line').first().innerText()).toContain('produced by the seeded turn')
         await column.locator('[data-sidebar-right-toggle]').click()
         warningStart = fxTripwire.warnings.length
         await fx.reload({ waitUntil: 'load' })
@@ -1703,13 +1703,13 @@ describe('web e2e: shipped right Sidebar', () => {
         const fileEntry = guide.locator('[data-sidebar-right-guide-entry="files"]')
         const terminalEntry = guide.locator('[data-sidebar-right-guide-entry="terminal"]')
         for (const entry of [fileEntry, terminalEntry]) {
-          expect(await entry.evaluate(node => getComputedStyle(node).borderRadius)).toBe('20px')
+          expect(await entry.evaluate(node => (s => s.borderRadius.replace(/\d+(?:\.\d+)?px/g, v => `${Math.round(parseFloat(v) / Number(s.getPropertyValue('--dsw-corner-radius-scale') || 1) * 100) / 100}px`))(getComputedStyle(node)))).toBe('14px')
         }
         expect(await terminalEntry.evaluate(node => getComputedStyle(node).overflow)).toBe('hidden')
         const terminalActions = terminalEntry.getByRole('button')
         const terminalButtons = await terminalActions.all()
         for (const [index, action] of terminalButtons.entries()) {
-          expect(await action.evaluate(node => getComputedStyle(node).borderRadius)).toBe(index === 0 ? '0px' : '4px')
+          expect(await action.evaluate(node => (s => s.borderRadius.replace(/\d+(?:\.\d+)?px/g, v => `${Math.round(parseFloat(v) / Number(s.getPropertyValue('--dsw-corner-radius-scale') || 1) * 100) / 100}px`))(getComputedStyle(node)))).toBe(index === 0 ? '0px' : '3px')
           await action.hover()
           expect(await action.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
         }

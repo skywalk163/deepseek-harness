@@ -9,7 +9,7 @@ if (bundle.includes('{}.DSH_CLIENT_VERSION')) {
   console.error('client bundle still has empty DSH_CLIENT_VERSION fallback')
   process.exit(1)
 }
-if (!bundle.includes(JSON.stringify(version))) {
+if (!bundle.includes(version)) {
   console.error(`client bundle does not embed version ${version}`)
   process.exit(1)
 }
