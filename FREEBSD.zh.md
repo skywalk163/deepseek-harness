@@ -592,3 +592,13 @@ git -c core.hooksPath=/tmp/nohooks push <remote> <branch>
 - **port 侧**：`DISTVERSION` = `0.4.0rc1`，distfile `deepseek-harness-0.4.0rc1-freebsd-amd64.tar.gz`（132,619,137 B，sha256 `71830fe5…`），`check-plist` 无问题，装完 `pkg info` = `0.4.0.r1`、`dsh --version` = `0.4.0-rc.1`，`dsh-jail-run` 仍为 `4755 root:wheel`。
 - **运行态与发布**：GitHub release [`freebsd-0.4.0rc1`](https://github.com/skywalk163/deepseek-harness/releases/tag/freebsd-0.4.0rc1)（id 500362927，4 资产）+ GitCode 空 release；`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；新启动段 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` / `version-mismatch` / `skipping profile bundle` 均为 0。
 - **headless**：`dsh --profile headless "reply with the single word OK"` 120 秒 / 180 秒均未返回（`RC=124`，无输出）；`dsh --profile headless --version` 正常输出 `0.4.0-rc.1`，待后续排查（provider / 账号态）。
+
+2026-12-31 在 0.88（FreeBSD 15.1 amd64，完整运行树）上验证了 **0.4.1-alpha.1 / port 0.4.1a1**（合并提交 `ff8bb4ac43`，上游 `dsh-v0.4.1-alpha.1` 一并收入，2 处冲突已解）：
+
+- **版本与运行时**：`package.json` = `0.4.1-alpha.1`；`dsh --version` = `0.4.1-alpha.1`（real 0.76 秒）；`dsh --profile headless --version` 正常输出 `0.4.1-alpha.1`（0.98 秒）。
+- **上游增量**：356 commit / 4081 files changed（+67,125 / −27,675）；`audit-merge.sh` 全部 `[OK]`，冲突 2（settings-controller / resolver 已按保留 fork 行为并适配上游 API 解决）；17 篇升级指南已清点。
+- **构建**：`freebsd/sync-build-verify.sh` 13 步中 12 步 `EXIT=0`（native tests **57 pass / 0 fail**、`verify-sandbox` **PASS=10 FAIL=0**、translation **1333 pairs** 全一致）；`vitest-scoped` 340/341，1 例共享机高负载 5s 超时假红，isolated rerun 通过；`run-verify.sh` **PASS=10 FAIL=0**。
+- **版本与更新显示修复**：`freebsd/sync-build-verify.sh` 导出 `DSH_CLIENT_VERSION` / `DSH_CLIENT_COMMIT_HASH` 并新增 `client-version` 校验步骤（`freebsd/verify-client-version.mjs`），修复通用设置底部「版本与更新」版本行不显示；重启后 `client-version OK: 0.4.1-alpha.1`，bundle 含版本字面量且无 `{}.DSH_CLIENT_VERSION`。
+- **port 侧**：`DISTVERSION` = `0.4.1a1`，distfile `deepseek-harness-0.4.1a1-freebsd-amd64.tar.gz`（136,207,053 B，sha256 `05b7665e…`），`check-plist` 无问题，装完 `pkg info` = `0.4.1.a1`、`dsh --version` = `0.4.1-alpha.1`，`dsh-jail-run` 仍为 `4755 root:wheel`。
+- **运行态与发布**：GitHub release [`freebsd-0.4.1a1`](https://github.com/skywalk163/deepseek-harness/releases/tag/freebsd-0.4.1a1)（id 505699199，4 资产）+ GitCode 空 release；`dsh_web` 无 token **401**、带 token **303 → 200**、cookie 复用 **200**；新启动段 `SANDBOX_UNAVAILABLE` / `EPERM` / `NO_ADAPTER` / `version-mismatch` / `skipping profile bundle` 均为 0。
+- **headless**：`dsh --profile headless "reply with the single word OK"` 30 秒超时（`RC=124`，无输出），与 rc.1 同现象，待后续排查 provider / 账号态。
